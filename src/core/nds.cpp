@@ -706,6 +706,12 @@ bool NDS::save_state(state::Writer& w, std::string& err) {
   return true;
 }
 
+size_t NDS::state_size_max(std::string& err) {
+  state::Writer w;
+  if (!save_state(w, err)) return 0;
+  return w.data().size() + gpu::Gpu3D::state_lists_max();
+}
+
 // A load that fails once the machine is being overwritten puts back the
 // machine as it was: taken as a state of its own just before, loaded again
 // on the failure. The run goes on from where it stood, save memory included.
