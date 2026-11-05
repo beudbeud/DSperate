@@ -117,6 +117,9 @@ public:
   // residency, until the next call: a captured frame the game goes on
   // showing while later ones are drawn. Any thread.
   virtual void pin(u64 /*a*/, u64 /*b*/) {}
+  // A save state was loaded: every finished frame belongs to the session it
+  // replaced, so none may serve the lag rule again.
+  virtual void forget() = 0;
 
   // GPU time of the last waited frame in ns (DS_VK_TIMING=1 and timestamps), else 0.
   virtual u64 gpu_ns() const = 0;

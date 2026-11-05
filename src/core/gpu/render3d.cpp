@@ -3853,6 +3853,7 @@ template <class S> void Renderer3D::sync_output(S& s) {
     // The picture is the state's (out_ below), not the one the GPU raster of
     // the session being replaced drew last; its next frame is a new one.
     gpu_frame_ = false; geom_drawn_ = false;
+    if (lean_) lean_->forget();
   }
   if constexpr (!S::reading) { if (gpu_frame_ && lean_) { gpu_job_wait(); if (const u32* g = lean_->newest_ready(false)) std::memcpy(out_[display_].data(), g, sizeof(u32) * 256 * 192); } }
   s.begin("R3DO");

@@ -63,6 +63,7 @@ public:
     return rec_[(gen - 1) % kSlots].data();
   }
   bool has_frame() const override { return gen_ != 0; }
+  void forget() override {}
   u64 gpu_ns() const override { return 0; }
   u32 draws() const override { return draws_; }
   Stats stats(bool reset) override { std::lock_guard<std::mutex> lk(m_); const Stats s = st_; if (reset) st_ = Stats{}; return s; }

@@ -59,6 +59,7 @@ public:
   bool has_layers() const override;
   void layer_wait(u64 gen) override;
   void pin(u64 a, u64 b) override;
+  void forget() override;
   u64 gpu_ns() const override;
   u32 draws() const override;
   Stats stats(bool reset) override;

@@ -31,6 +31,7 @@ bool Lean::layer(u64, Layer3D*) { return false; }
 bool Lean::has_layers() const { return false; }
 void Lean::layer_wait(u64) {}
 void Lean::pin(u64, u64) {}
+void Lean::forget() {}
 u64 Lean::gpu_ns() const { return 0; }
 u32 Lean::draws() const { return 0; }
 Lean::Stats Lean::stats(bool) { return {}; }
@@ -1946,6 +1947,13 @@ void Lean::wait_all() {
   d.kept_ok = false;   // the arena starts over: the same offsets will name other texels
 }
 
+void Lean::forget() {
+  wait_all();
+  Impl& d = *d_;
+  std::lock_guard<std::mutex> lk(d.m);
+  for (bool& v : d.valid) v = false;
+}
+
 // Slot `slot` finished (seen signalled, no wait): make it readable.
 static void poll_slot(Lean::Impl& d, u32 slot) {
   if (d.fence_live[slot] && d.api->vkGetFenceStatus(d.vk->dev, d.fence[slot]) == VK_SUCCESS) finish_slot(d, slot);
@@ -1985,6 +1993,7 @@ const u32* Lean::frame_ready(u64 want, bool allow_lag) {
     const int nf = d.slot_of(d.gen);
     if (nf < 0) return nullptr;
     const u32 newest = static_cast<u32>(nf);
+    if (!d.fence_live[newest] && !d.valid[newest]) return nullptr;   // forgotten: the caller waits for the submit
     if (d.fence_live[newest]) { d.api->vkWaitForFences(d.vk->dev, 1, &d.fence[newest], VK_TRUE, ~0ull); d.st.lat_ms += now_ms() - d.submit_at[newest]; ++d.st.lat_n; finish_slot(d, newest); }
     ++d.st.lagged; return record_of(d, newest);
   }
