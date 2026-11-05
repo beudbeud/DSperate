@@ -64,7 +64,6 @@ bool Api::load(std::string* why) {
 #define R(n) resolve(n, #n, gpa)
   R(eglGetDisplay); R(eglInitialize); R(eglChooseConfig); R(eglCreateContext); R(eglDestroyContext); R(eglCreatePbufferSurface); R(eglDestroySurface);
   R(eglMakeCurrent); R(eglGetCurrentContext); R(eglBindAPI); R(eglQueryString); R(eglGetError);
-  R(eglGetPlatformDisplayEXT);
   R(eglCreateSyncKHR); R(eglDestroySyncKHR); R(eglClientWaitSyncKHR); R(eglGetSyncAttribKHR);
   R(glGetString); R(glGetStringi); R(glGetIntegerv); R(glGetError);
   R(glCreateShader); R(glShaderSource); R(glCompileShader); R(glGetShaderiv); R(glGetShaderInfoLog); R(glDeleteShader);
@@ -80,6 +79,7 @@ bool Api::load(std::string* why) {
   R(glDrawArrays); R(glDrawArraysInstanced); R(glGenVertexArrays); R(glDeleteVertexArrays); R(glBindVertexArray); R(glFlush); R(glFinish); R(glMemoryBarrier);
   R(glGenQueriesEXT); R(glDeleteQueriesEXT); R(glBeginQueryEXT); R(glEndQueryEXT); R(glGetQueryObjectuivEXT); R(glGetQueryObjectui64vEXT);
 #undef R
+  resolve2(eglGetPlatformDisplayEXT, "eglGetPlatformDisplay", "eglGetPlatformDisplayEXT", gpa);
   resolve2(glBufferStorageEXT, "glBufferStorageEXT", "glBufferStorage", gpa);
   resolve2(glColorMaski, "glColorMaski", "glColorMaskiEXT", gpa); if (!glColorMaski) resolve(glColorMaski, "glColorMaskiOES", gpa);
   resolve2(glEnablei, "glEnablei", "glEnableiEXT", gpa); if (!glEnablei) resolve(glEnablei, "glEnableiOES", gpa);

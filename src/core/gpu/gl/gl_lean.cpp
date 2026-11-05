@@ -319,21 +319,31 @@ std::unique_ptr<Lean> Lean::create(bool aa, std::string* why) {
   // EGL: the default display, an ES 3.1 context on no surface (a 1x1
   // pbuffer where the driver wants one). The display is initialised once
   // and never terminated: the frontend may share it.
-  // A GBM build of the driver (the RK3326 images' Mali blob) has no default display: it takes a gbm_device, and
-  // offers window configs only, so the context there has to do without a surface.
+  // Mesa's surfaceless platform first (the render node, no window system:
+  // what a headless run, a KMS frontend or a libretro host has), then the
+  // default display, then a GBM display: a GBM build of the driver (the RK3326
+  // images' Mali blob) has no default display, takes a gbm_device, and offers
+  // window configs only, so the context there has to do without a surface.
   EGLint maj = 0, min = 0;
-  d.dpy = a.eglGetDisplay(EGL_DEFAULT_DISPLAY);
-  bool up = d.dpy && a.eglInitialize(d.dpy, &maj, &min);
+  d.dpy = nullptr;
   bool on_gbm = false;
-  if (!up) {
-    if (void* gbm = a.gbm_device()) {
-      d.dpy = a.eglGetPlatformDisplayEXT ? a.eglGetPlatformDisplayEXT(EGL_PLATFORM_GBM_KHR, gbm, nullptr) : nullptr;
-      if (!d.dpy) d.dpy = a.eglGetDisplay(gbm);
-      up = on_gbm = d.dpy && a.eglInitialize(d.dpy, &maj, &min);
-    }
+  if (a.eglGetPlatformDisplayEXT && has_egl_ext(a.eglQueryString(nullptr /* EGL_NO_DISPLAY */, EGL_EXTENSIONS), "EGL_MESA_platform_surfaceless")) {
+    d.dpy = a.eglGetPlatformDisplayEXT(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
+    if (d.dpy && !a.eglInitialize(d.dpy, &maj, &min)) d.dpy = nullptr;
   }
-  if (!d.dpy) return fail("eglGetDisplay failed");
-  if (!up) return fail("eglInitialize failed");
+  if (!d.dpy) {
+    d.dpy = a.eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    bool up = d.dpy && a.eglInitialize(d.dpy, &maj, &min);
+    if (!up) {
+      if (void* gbm = a.gbm_device()) {
+        d.dpy = a.eglGetPlatformDisplayEXT ? a.eglGetPlatformDisplayEXT(EGL_PLATFORM_GBM_KHR, gbm, nullptr) : nullptr;
+        if (!d.dpy) d.dpy = a.eglGetDisplay(gbm);
+        up = on_gbm = d.dpy && a.eglInitialize(d.dpy, &maj, &min);
+      }
+    }
+    if (!d.dpy) return fail("eglGetDisplay failed");
+    if (!up) return fail("eglInitialize failed");
+  }
   const char* egl_exts = a.eglQueryString(d.dpy, EGL_EXTENSIONS);
   const bool surfaceless = has_egl_ext(egl_exts, "EGL_KHR_surfaceless_context");
   a.eglBindAPI(EGL_OPENGL_ES_API);
