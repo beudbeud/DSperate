@@ -168,6 +168,20 @@ public:
   bool merge_split3d_scaled(int screen, u32 n2, u32* dst);
   void resolve_split3d();
 
+  // The internal resolution (1-4): above 1 the GPU 3D raster draws at n
+  // times the DS's, and beside each screen's frame a second one at 256n x
+  // 192n (0xAARRGGBB as framebuffer) holds the lines that show the 3D layer
+  // at that resolution, the 2D layers pixel-repeated. hires_rows says which
+  // DS lines it holds (one bit a line); the others are the framebuffer's,
+  // to be enlarged by the frontend. Only the 3D layer's live display gains
+  // (a captured image shows at 1x), and only from the Vulkan raster. The
+  // emulation, framebuffer and captures are unchanged. Frontend side; set
+  // between frames.
+  void set_hires(u32 n);
+  u32 hires() const { return hires_n_; }
+  const u32* hires_frame(int screen) const { return hires_n_ > 1 ? hires_fb_[screen].data() : nullptr; }
+  bool hires_row(int screen, u32 line) const { return hires_n_ > 1 && ((hires_rows_[screen][line >> 6] >> (line & 63)) & 1); }
+
   // A screen the frontend does not show. Its driving engine skips drawing but
   // keeps journal/latches/windows/lazy-2D bookkeeping running so it's exact
   // once shown again. Engine A never skips. Set between frames only.
@@ -326,6 +340,10 @@ private:
   u32 a_n_[2][2] = {};
   std::atomic<u64> rep_lines_{0}, rep_checked_{0}, rep_bad_{0};
   bool repeat_line(int e, u32 line);
+  u32 hires_n_ = 1;
+  std::vector<u32> hires_fb_[2];   // hires_frame
+  u64 hires_rows_[2][3] = {};   // hires_row
+  void output_hires(const Engine2D& en, int screen, u32 line);
   std::shared_ptr<const kern::ColourLut> colour_lut_;   // null: off
   ColourProfile colour_ = ColourProfile::Off;
   bool colour_cpu_ = true;

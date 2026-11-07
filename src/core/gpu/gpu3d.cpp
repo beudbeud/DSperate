@@ -1485,6 +1485,33 @@ const u32* Gpu3D::line(const Renderer3D::FrameRef& f, u32 y) {
   return scrolled;
 }
 
+const u32* Gpu3D::hires_line(const Renderer3D::FrameRef& f, u32 y, u32 sub, u32* scale) {
+  u32 s2 = 0;
+  const u32* const fine = renderer_.gpu_fine(f, &s2);
+  if (!fine || (s2 & 1) || s2 < 4 || s2 > 8) return nullptr;
+  *scale = s2 / 2;
+  return hires_row(fine, s2 / 2, y, sub);
+}
+
+const u32* Gpu3D::hires_row(const u32* rec, u32 n, u32 y, u32 sub) {
+  const u32 w = 256 * n;
+  const u32* raw = rec + (y * n + sub) * w;
+  // The same scroll as line(), in samples: xpos is a 9-bit signed offset into the record.
+  const u32 xpos = layer_xpos(y);
+  u32* const out = hires_row_;
+  if (xpos == 0) std::memcpy(out, raw, w * sizeof(u32));
+  else if (xpos & 0x100) {
+    const u32 lead = (512 - xpos) * n;
+    std::memset(out, 0, lead * sizeof(u32));
+    std::memcpy(out + lead, raw, (w - lead) * sizeof(u32));
+  } else {
+    const u32 skip = xpos * n;
+    std::memcpy(out, raw + skip, (w - skip) * sizeof(u32));
+    std::memset(out + (w - skip), 0, skip * sizeof(u32));
+  }
+  return out;
+}
+
 // ---- geometry worker ----------------------------------------------------------
 
 void Gpu3D::stack_reset() {

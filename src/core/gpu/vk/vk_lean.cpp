@@ -430,7 +430,8 @@ u32 Lean::scale2() const { return d_->scale2; }
 // readback memory's caching, frameskip, the handed frame, early engine A or line lag.
 bool Lean::merge_at_1x() const { return d_->dev->limits().vendor_id == 0x1010u; }
 const u32* Lean::fine_for(const u32* o) const {
-  for (u32 i = 0; i < Impl::kSlots; ++i) if (o == d_->out[i].ptr) return static_cast<const u32*>(d_->fine[i].ptr);
+  for (u32 i = 0; i < Impl::kSlots; ++i)
+    if (o == d_->out[i].ptr) return d_->fscale[i] && d_->fscale[i] != d_->scale2 ? nullptr : static_cast<const u32*>(d_->fine[i].ptr);   // a frame drawn smaller fills only the corner
   return nullptr;
 }
 GpuPoly* Lean::poly_buffer() { return d_->host_polys.data(); }
@@ -473,8 +474,8 @@ std::unique_ptr<Lean> Lean::create(std::shared_ptr<Device> devp, bool msaa, std:
   { const char* e = std::getenv("DS_GPU_NOLAG"); d.no_lag = e && *e ? std::atoi(e) != 0 : dev.limits().vendor_id == 0x1010u; }
   d.mark_width = (d.scale2 + 1) / 2;   // one DS pixel, rounded up
   { const char* e = std::getenv("DS_LEAN_FLAT1X"); const char* fe = std::getenv("DS_LEAN_FINE");   // the debug read-back is the whole image: no corner frames beside it
-    { const char* se = std::getenv("DS_LEAN_SOFT2X"); d.soft2x = d.scale2 >= 4 && d.scale2 % 2 == 0 && !(se && std::atoi(se) == 0); }
-    d.flat1x = d.scale2 > 2 && (e ? std::atoi(e) != 0 : d.down) && !(fe && std::atoi(fe) != 0); }   // the probes (no 1x record: the output is the whole image) only when asked
+    { const char* se = std::getenv("DS_LEAN_SOFT2X"); d.soft2x = d.scale2 >= 4 && d.scale2 % 2 == 0 && !(se && std::atoi(se) == 0) && !Raster3D::keep_fine; }
+    d.flat1x = d.scale2 > 2 && (e ? std::atoi(e) != 0 : d.down) && !(fe && std::atoi(fe) != 0) && !Raster3D::keep_fine; }   // the probes (no 1x record: the output is the whole image) only when asked
   d.msaa = msaa && dev.limits().msaa4 && !(std::getenv("DS_LEAN_MSAA") && std::atoi(std::getenv("DS_LEAN_MSAA")) == 0);   // DS_LEAN_MSAA=0: off regardless (debug)
   const VkSampleCountFlagBits samples = d.msaa ? VK_SAMPLE_COUNT_4_BIT : VK_SAMPLE_COUNT_1_BIT;
   if (const char* e = std::getenv("DS_LEAN_FETCH"); (!e || std::atoi(e) > 0) && !d.msaa && dev.limits().ordered_attachments) {   // on by default
@@ -499,7 +500,7 @@ std::unique_ptr<Lean> Lean::create(std::shared_ptr<Device> devp, bool msaa, std:
     d.out[i] = dev.alloc(sizeof(u32) * (d.down ? 256u * 192u : W * H), Access::CpuRead);
     if (!d.polys[i] || !d.verts[i] || !d.post[i] || !d.out[i]) return fail("buffer allocation");
     static const bool want_fine = std::getenv("DS_LEAN_FINE") && std::atoi(std::getenv("DS_LEAN_FINE")) != 0;
-    if (d.down && want_fine && !(d.fine[i] = dev.alloc(sizeof(u32) * W * H, Access::CpuRead))) return fail("buffer allocation");
+    if (d.down && (want_fine || Raster3D::keep_fine) && !(d.fine[i] = dev.alloc(sizeof(u32) * W * H, Access::CpuRead))) return fail("buffer allocation");
   }
   {
     VkBufferViewCreateInfo bv{}; bv.sType = VK_STRUCTURE_TYPE_BUFFER_VIEW_CREATE_INFO; bv.buffer = vk_buf(d.texels); bv.format = VK_FORMAT_R32_UINT; bv.offset = 0; bv.range = VK_WHOLE_SIZE;

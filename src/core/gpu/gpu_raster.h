@@ -97,6 +97,9 @@ public:
   // Debug (DS_LEAN_FINE=1, the headless --dump-3d-fine): the whole record at scale() beside
   // the 1x one `out`, 128 * scale2 words a row; null where the backend keeps none.
   virtual const u32* fine_for(const u32* /*out*/) const { return nullptr; }
+  // fine_for outside the debug run: the record read back whole above 1x, every frame at the raster's scale,
+  // for a frontend composing at that resolution (Gpu::set_hires). Read when a raster is created.
+  static inline bool keep_fine = false;
   virtual bool has_frame() const = 0;
   // The record of submitted frame `gen` as an image, for a compositor on the
   // raster's own device (the Vulkan present's 3D merge, split3d.h): no

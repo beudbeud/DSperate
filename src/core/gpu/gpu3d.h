@@ -134,6 +134,14 @@ public:
   bool layer_scrolled() const { return render_xpos_ != 0; }   // line() shifts the record (BG0's X offset)
   // That offset as line() applies it to line y now: 9 bits, signed (pixel x shows the record's x + offset; off the record: nothing).
   u32 layer_xpos(u32 /*y*/) const { return render_xpos_; }
+  // Row `sub` (0..scale-1) of DS line y at the internal resolution, 256*scale
+  // words, scrolled as line() scrolls; null when the frame has no record at an
+  // integer scale (Renderer3D::gpu_fine). After line(f, y), which picks the
+  // frame. The record is the GPU's uncached readback: the row is copied out in
+  // one wide copy (a load a sample cost 3.4x more on the Pi 5), into a buffer
+  // the next call reuses.
+  const u32* hires_line(const Renderer3D::FrameRef& f, u32 y, u32 sub, u32* scale);
+  const u32* hires_row(const u32* rec, u32 n, u32 y, u32 sub);   // hires_line's scroll, from a record at `n` times
   // Finish async raster; needed before touching texture VRAM (raster workers may still read it).
   void sync_raster();
   void debug_dump(FILE* f) { renderer_.debug_dump(f); }
@@ -237,6 +245,7 @@ private:
   u16 render_xpos_ = 0;
   std::atomic<bool> render_on_{false};
   alignas(16) u32 scrolled_[256] = {};
+  alignas(16) u32 hires_row_[256 * 4] = {};   // hires_line's row
 
   // Matrices (20.12, row-major: m[row*4+col]).
   u32 matrix_mode_ = 0;
