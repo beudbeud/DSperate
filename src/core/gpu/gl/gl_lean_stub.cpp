@@ -6,7 +6,7 @@
 namespace ds::gpu::gl {
 struct Lean::Impl {};
 Lean::~Lean() = default;
-std::unique_ptr<Lean> Lean::create(bool, std::string* why) { if (why) *why = "built without OpenGL ES"; return nullptr; }
+std::unique_ptr<Lean> Lean::create(bool, std::string* why, u32) { if (why) *why = "built without OpenGL ES"; return nullptr; }
 vk::GpuPoly* Lean::poly_buffer() { return nullptr; }
 vk::GpuVert* Lean::vert_buffer() { return nullptr; }
 u32* Lean::texel_buffer(u32* cap) { if (cap) *cap = 0; return nullptr; }
@@ -21,6 +21,7 @@ bool Lean::has_frame() const { return false; }
 void Lean::forget() {}
 u64 Lean::gpu_ns() const { return 0; }
 u32 Lean::scale2() const { return 2; }
+const u32* Lean::fine_for(const u32*) const { return nullptr; }
 u64 Lean::fence_ns() const { return 0; }
 u32 Lean::draws() const { return 0; }
 Lean::Stats Lean::stats(bool) { return {}; }

@@ -38,7 +38,7 @@ public:
   // `scale2`: the 3D image at 128 * scale2 x 96 * scale2, in half units (2-8:
   // 1x, 1.5x ... 4x), for a compositor that takes it as an image (layer());
   // the record read here stays 256x192. A backend that hands no image over
-  // draws at 1x whatever is asked (scale2()).
+  // draws at 1x whatever is asked (scale2()), unless keep_fine asks for its record at that scale.
   static std::unique_ptr<Raster3D> create(bool aa, u32 scale2, std::string* why = nullptr);
   // Builds the Vulkan raster for these settings and lets it go, so its pipelines are in the device's pipeline
   // cache (and the cache's file) and the create() that follows is quick: the first build of a setting compiles

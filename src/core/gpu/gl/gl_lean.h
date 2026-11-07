@@ -43,7 +43,9 @@ namespace ds::gpu::gl {
 class Lean final : public Raster3D {
 public:
   // `aa` draws plain: no MSAA here.
-  static std::unique_ptr<Lean> create(bool aa, std::string* why = nullptr);
+  // `scale2` (half units, 2-8; 0: DS_LEAN_SCALE, the probes): above 2 the draw at 128*scale2 x 96*scale2, the
+  // record read back whole (fine_for) and the 1x record the sample under each DS pixel's centre.
+  static std::unique_ptr<Lean> create(bool aa, std::string* why = nullptr, u32 scale2 = 0);
   ~Lean() override;
   Lean(const Lean&) = delete;
   Lean& operator=(const Lean&) = delete;
@@ -66,7 +68,8 @@ public:
   bool takes_streams() const override { static const bool on = !(std::getenv("DS_GL_STREAMS") && std::getenv("DS_GL_STREAMS")[0] == '0'); return on; }
   void forget() override;
   u64 gpu_ns() const override;
-  u32 scale2() const override;   // the attachment scale in half units (DS_LEAN_SCALE, probe-only): the record is 128*scale2 x 96*scale2
+  u32 scale2() const override;   // the attachment scale in half units (see create)
+  const u32* fine_for(const u32* out) const override;
   u64 fence_ns() const;   // flush to fence of the last collected frame: its GPU time when nothing else was queued (gles_probe)
   u32 draws() const override;
   Stats stats(bool reset) override;

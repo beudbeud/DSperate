@@ -22,7 +22,7 @@ namespace ds::gpu::gl {
 using namespace ds::gpu::vk;   // the layout types (vk_layout.h)
 
 namespace {
-u32 W = 256, H = 192;   // 128 * scale2 x 96 * scale2 (DS_LEAN_SCALE, probe-only: the renderer reads the record as 1x)
+u32 W = 256, H = 192;   // 128 * scale2 x 96 * scale2 (create; with DS_LEAN_SCALE alone, probe-only: the renderer reads the record as 1x)
 // DS_LEAN_SKIP=hex (debug, vk_lean.cpp's pass-kind bits): 0 early opaque, 1 alpha-tested opaque, 2 translucent alpha-31,
 // 3 translucent A, 4 translucent B, 5 shadow prep, 6 shadow, 7 shadow mask (+ clear), 8 opaque in the tail, 9 resolve, 10 record readback.
 const u32 g_skip = std::getenv("DS_LEAN_SKIP") ? static_cast<u32>(std::strtoul(std::getenv("DS_LEAN_SKIP"), nullptr, 16)) : 0u;
@@ -65,6 +65,9 @@ struct Lean::Impl {
   const u32* map_out[kSlots] = {};
   // The record copied out of the mapped PBOs (uncached memory on Mali) into host memory the compositor can read (finish_slot).
   std::vector<u32> out_host[kSlots];
+  // Above 1x (create's scale2): the whole record, decoded, beside the 1x one taken from it (fine_for).
+  bool down = false;
+  std::vector<u32> fine_host[kSlots];
   // The direct output (GPU-RENDER-PLAN B9): a frame without fog has no resolve pass. The
   // draw's colour attachment is read back as the record, its alpha byte decoded in the copy out of the PBO.
   bool direct = true;
@@ -110,8 +113,17 @@ struct Lean::Impl {
     for (const auto& [i, m] : crack_fills) rec[i] = m;   // after the tests: a filled pixel is no full neighbour to the next
   }
   void copy_out(u32 slot) {
-    u32* dst = out_host[slot].data();
+    u32* dst = (down ? fine_host : out_host)[slot].data();
     std::memcpy(dst, map_out[slot], sizeof(u32) * W * H);   // out of the uncached map in one go; decoded in cached memory
+    decode(slot, dst);
+    if (!down) return;
+    u32* const o = out_host[slot].data();   // the sample under each DS pixel's centre, as vk_lean's lean_down.frag
+    for (u32 y = 0; y < 192; ++y) {
+      const u32* const row = dst + ((2 * y + 1) * scale2 / 4) * W;
+      for (u32 x = 0; x < 256; ++x) o[y * 256 + x] = row[(2 * x + 1) * scale2 / 4];
+    }
+  }
+  void decode(u32 slot, u32* dst) {
     if (!direct_slot[slot]) return;
     for (u32 i = 0, n = W * H; i < n; ++i) {   // as gl_resolve.frag: undrawn 0, else the channels and the 5-bit alpha out of (a + 1) * 8
       const u32 w = dst[i], ab = w >> 24;
@@ -234,6 +246,11 @@ const u32* Lean::output() { return frame_ready(0, false); }
 bool Lean::has_frame() const { return d_->gen != 0; }
 u64 Lean::gpu_ns() const { return d_->last_gpu_ns; }
 u32 Lean::scale2() const { return d_->scale2; }
+const u32* Lean::fine_for(const u32* o) const {
+  if (!d_->down) return nullptr;
+  for (u32 i = 0; i < Impl::kSlots; ++i) if (o == d_->out_host[i].data()) return d_->fine_host[i].data();
+  return nullptr;
+}
 u64 Lean::fence_ns() const { return d_->last_fence_ns.load(std::memory_order_relaxed); }
 u32 Lean::draws() const { return d_->last_draws; }
 Lean::Stats Lean::stats(bool reset) { std::lock_guard<std::mutex> lk(d_->m); Stats s = d_->st; if (reset) d_->st = Stats{}; return s; }
@@ -304,7 +321,7 @@ void* persistent(Api& a, GLenum target, GLuint* buf, size_t size, bool read) {
 }
 }
 
-std::unique_ptr<Lean> Lean::create(bool aa, std::string* why) {
+std::unique_ptr<Lean> Lean::create(bool aa, std::string* why, u32 scale2) {
   auto fail_null = [&](const char* m) { if (why) *why = m; return nullptr; };
   if (std::getenv("DS_GL3D") && std::atoi(std::getenv("DS_GL3D")) == 0) return fail_null("disabled (DS_GL3D=0)");
   Api& a = gl_api();
@@ -313,7 +330,8 @@ std::unique_ptr<Lean> Lean::create(bool aa, std::string* why) {
   self->d_ = std::make_unique<Impl>();
   Impl& d = *self->d_;
   d.a = &a;
-  { const char* e = std::getenv("DS_LEAN_SCALE"); d.scale2 = std::clamp(e ? static_cast<u32>(std::atof(e) * 2.0 + 0.25) : 2u, 2u, 8u); W = 128 * d.scale2; H = 96 * d.scale2; }
+  { const char* e = std::getenv("DS_LEAN_SCALE"); d.scale2 = std::clamp(scale2 ? scale2 : e ? static_cast<u32>(std::atof(e) * 2.0 + 0.25) : 2u, 2u, 8u); W = 128 * d.scale2; H = 96 * d.scale2; }
+  d.down = scale2 > 2;
   auto fail = [&](const char* m) { if (why) { *why = m; if (a.glGetError) { const GLenum e = a.glGetError(); if (e) *why += " (GL error " + std::to_string(e) + ")"; } } return nullptr; };
 
   // EGL: the default display, an ES 3.1 context on no surface (a 1x1
@@ -396,7 +414,8 @@ std::unique_ptr<Lean> Lean::create(bool aa, std::string* why) {
     d.map_frame[i] = persistent(a, GL_UNIFORM_BUFFER, &d.ubo_frame[i], sizeof(GpuFrame), false);
     d.map_out[i] = static_cast<const u32*>(persistent(a, GL_PIXEL_PACK_BUFFER, &d.pbo_out[i], sizeof(u32) * W * H, true));
     if (!d.map_polys[i] || !d.map_post[i] || !d.map_frame[i] || !d.map_out[i]) return fail("buffer mapping");
-    d.out_host[i].assign(W * H, 0);
+    d.out_host[i].assign(d.down ? 256u * 192u : W * H, 0);
+    if (d.down) d.fine_host[i].assign(W * H, 0);
     d.tex_polys[i] = tex2d(a, GL_RGBA32UI, kPullW, DS_MAX_POLYS * 4 / kPullW);
     d.tex_verts[i] = tex2d(a, GL_RGBA32UI, kPullW, DS_MAX_VERTS * 3 / kPullW);
   }
