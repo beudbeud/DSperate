@@ -234,6 +234,13 @@ if(DSPERATE_VULKAN AND DSPERATE_VULKAN_INCLUDE)   # the headers may be missing o
   dsperate_probe_hwc(vk_probe)
 endif()
 
+# The GPU raster's whole record above 1x on each backend the machine has (skips the ones it has not).
+if(DSPERATE_GLES OR DSPERATE_VULKAN)
+  add_executable(test_raster_fine raster_fine_test.cpp)
+  target_link_libraries(test_raster_fine PRIVATE dsperate_core ${CMAKE_DL_LIBS})
+  add_test(NAME raster_fine COMMAND test_raster_fine)
+endif()
+
 include(CheckIncludeFileCXX)
 check_include_file_cxx(linux/dma-buf.h DSPERATE_HAVE_DMABUF_H)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
